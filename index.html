@@ -1,0 +1,631 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>CalculoMêsaMês — Gestão Financeira 2026</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react/18.2.0/umd/react.production.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.2.0/umd/react-dom.production.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/babel-standalone/7.23.2/babel.min.js"></script>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@2.44.0/tabler-icons.min.css"/>
+<style>
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;background:#F0F4F8;color:#1a2433;min-height:100vh}
+  #root{max-width:960px;margin:0 auto;padding:1rem}
+  input,select,button{font-family:inherit}
+  ::-webkit-scrollbar{width:6px;height:6px}
+  ::-webkit-scrollbar-track{background:#f0f4f8}
+  ::-webkit-scrollbar-thumb{background:#b0c4d8;border-radius:3px}
+</style>
+</head>
+<body>
+<div id="root"></div>
+<script type="text/babel">
+const {useState,useMemo,useEffect}=React;
+
+/* ══ CONSTANTES ══ */
+const MESES=["Janeiro","Fevereiro","Março","Abril","Maio","Junho","Julho","Agosto","Setembro","Outubro","Novembro","Dezembro"];
+const fmt=v=>v.toLocaleString("pt-BR",{style:"currency",currency:"BRL"});
+const fmtN=v=>Number(v).toFixed(2).replace(".",",");
+const uid=()=>Math.random().toString(36).slice(2,8);
+const pgKey=(id,mes)=>id+"_"+mes;
+const sortD=arr=>[...arr].sort((a,b)=>a.dia-b.dia);
+
+/* ══ SUPABASE ══ */
+const SUPA_URL="https://ljxhihovxmyypapgbpuc.supabase.co";
+const SUPA_KEY="eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImxqeGhpaG92eG15eXBhcGdicHVjIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODA1OTA0MDMsImV4cCI6MjA5NjE2NjQwM30.ffuHyTFYULnhTITD5VuoZ5SAzFsv5aAwhR36B6f5ZMo";
+const SH={"Content-Type":"application/json","apikey":SUPA_KEY,"Authorization":"Bearer "+SUPA_KEY,"Prefer":"resolution=merge-duplicates"};
+
+async function dbGet(t){
+  const r=await fetch(`${SUPA_URL}/rest/v1/${t}?select=*`,{method:"GET",headers:SH});
+  if(!r.ok){const e=await r.text();throw new Error(`${r.status}: ${e}`);}
+  return r.json();
+}
+async function dbUpsert(t,rows){
+  const r=await fetch(`${SUPA_URL}/rest/v1/${t}`,{method:"POST",headers:SH,body:JSON.stringify(rows)});
+  if(!r.ok){const e=await r.text();throw new Error(`${r.status}: ${e}`);}
+}
+async function dbDelete(t,id){
+  const r=await fetch(`${SUPA_URL}/rest/v1/${t}?id=eq.${encodeURIComponent(id)}`,{method:"DELETE",headers:SH});
+  if(!r.ok){const e=await r.text();throw new Error(`${r.status}: ${e}`);}
+}
+
+/* ══ DADOS INICIAIS ══ */
+const RECEITAS_INIT=[
+  {id:"r1",desc:"Extra Saldo",vals:[37300,500,500,300,300,300,300,300,300,300,300,300]},
+  {id:"r2",desc:"Salário Dani",vals:[16500,16500,16500,18150,18150,18150,18150,18150,18150,18150,18150,18150]},
+  {id:"r3",desc:"Salário Rita",vals:[3453.33,2800,2800,2800,2800,2800,2800,2800,2800,2800,2800,2800]},
+];
+const DESPESAS_INIT=[
+  {id:"d1",dia:5,desc:"Pagto Rita",vals:[3084.33,2500,2500,2500,2500,2500,2500,2500,2500,2500,2500,2500]},
+  {id:"d2",dia:5,desc:"Tarifas Itaú",vals:[40.5,40.5,40.5,40.5,40.5,40.5,40.5,40.5,40.5,40.5,40.5,40.5]},
+  {id:"d3",dia:5,desc:"Contador",vals:[352,383,390,383,383,383,383,383,383,383,383,383]},
+  {id:"d4",dia:5,desc:"Doação - Esperança e Vida",vals:[0,50,0,50,0,50,0,0,50,0,50,100]},
+  {id:"d5",dia:5,desc:"Casa - CEF - Financiamento",vals:[950,950,950,950,950,950,950,950,950,950,950,950]},
+  {id:"d6",dia:9,desc:"Carro",vals:[1775,1775,1775,1775,1775,1775,1775,1775,1775,1775,1775,1775]},
+  {id:"d7",dia:10,desc:"Rosa",vals:[900,950,950,950,950,950,950,950,950,950,950,2300]},
+  {id:"d8",dia:10,desc:"Mercado",vals:[1300,1400,1400,1500,1500,1500,1500,1500,1500,1500,1500,1500]},
+  {id:"d9",dia:10,desc:"NET",vals:[196,196,196,196,196,196,196,196,196,196,196,196]},
+  {id:"d10",dia:10,desc:"Condomínio",vals:[750,750,750,750,750,750,750,750,750,750,750,750]},
+  {id:"d11",dia:12,desc:"IPTU",vals:[226,226,226,226,226,226,226,226,226,226,226,226]},
+  {id:"d12",dia:13,desc:"IPVA",vals:[6595,0,0,0,0,0,0,0,0,0,0,0]},
+  {id:"d13",dia:13,desc:"IPVA 2025",vals:[399.97,0,0,0,0,0,0,0,0,0,0,0]},
+  {id:"d14",dia:15,desc:"Seguro Carro",vals:[234,234,0,0,0,0,0,830,830,830,830,0]},
+  {id:"d15",dia:15,desc:"Prudential",vals:[678,678,678,678,678,678,678,678,678,678,678,678]},
+  {id:"d16",dia:15,desc:"Cartão Itaucard",vals:[500,500,500,500,500,500,500,500,500,500,500,500]},
+  {id:"d17",dia:15,desc:"Cartão Black",vals:[900,900,900,900,900,900,900,900,900,900,900,900]},
+  {id:"d18",dia:15,desc:"Cartão C6 Bank",vals:[400,400,400,940,400,400,600,400,400,400,400,400]},
+  {id:"d19",dia:15,desc:"Babies Pet",vals:[180,180,180,180,180,180,180,180,180,180,180,180]},
+  {id:"d20",dia:15,desc:"Celular",vals:[52,52,52,52,52,52,52,52,52,52,52,52]},
+  {id:"d21",dia:15,desc:"Certificado Digital e-CNPJ",vals:[0,200,0,0,0,0,0,0,0,0,0,0]},
+  {id:"d22",dia:20,desc:"GPS",vals:[167,180,180,180,180,180,180,180,180,180,180,180]},
+  {id:"d23",dia:20,desc:"Impostos - PJ",vals:[5487,1505.4,1360,1505.4,1505.4,1505.4,1505.4,1505.4,1505.4,1505.4,1505.4,1505.4]},
+  {id:"d24",dia:20,desc:"TLIF - DR",vals:[0,0,132,0,0,0,0,0,0,0,0,0]},
+  {id:"d25",dia:30,desc:"Licenciamento",vals:[175,0,0,0,0,0,0,0,0,0,0,0]},
+  {id:"d26",dia:30,desc:"Poupança/Investimento",vals:[0,1500,1500,1500,1500,1500,1500,1500,1500,1500,1500,1500]},
+  {id:"d27",dia:30,desc:"Farmácia",vals:[250,250,250,250,250,250,250,250,250,250,250,250]},
+  {id:"d28",dia:30,desc:"Gasolina",vals:[119.81,185.18,67.36,350,350,350,350,350,350,350,350,350]},
+  {id:"d29",dia:30,desc:"Gasolina OK",vals:[230.19,164.82,282.64,0,0,0,0,0,0,0,0,0]},
+  {id:"d30",dia:30,desc:"Extras",vals:[0,0,0,0,0,0,0,0,0,0,0,0]},
+];
+
+/* ══ TEMA ══ */
+const NAVY="#0C447C",NAVY_LIGHT="#E6F1FB",NAVY_HEADER="#0C447C";
+const GREEN="#0F6E56",GREEN_LIGHT="#E1F5EE";
+const RED="#A32D2D",RED_LIGHT="#FCEBEB";
+const AMBER="#854F0B",AMBER_LIGHT="#FAEEDA";
+const TEXT_PRI="#1a2433",TEXT_SEC="#5a7184";
+const DATE_BG="#EBF4FF",DATE_COL="#0C447C";
+const BORDER="#E2ECF8",ROW_ALT="#F5F9FF";
+const INPUT_BG="#fff",INPUT_BOR="#C8DAF0";
+const PAID_BG="#F0FBF6",BG_CARD="#fff";
+
+const s={
+  wrap:{padding:"1rem 0",fontFamily:"-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif"},
+  header:{display:"flex",alignItems:"center",justifyContent:"space-between",marginBottom:"1.5rem",paddingBottom:"1rem",borderBottom:`2px solid ${NAVY}`},
+  logoIcon:{width:36,height:36,background:NAVY_HEADER,borderRadius:6,display:"flex",alignItems:"center",justifyContent:"center"},
+  title:{fontSize:17,fontWeight:600,color:NAVY,margin:0},
+  subtitle:{fontSize:12,color:TEXT_SEC,margin:0},
+  tabs:{display:"flex",gap:0,background:"#E8F0F8",borderRadius:8,padding:3,marginBottom:"1.5rem",overflowX:"auto"},
+  tab:a=>({flex:"1 0 auto",padding:"7px 8px",border:"none",borderRadius:6,fontSize:11,fontWeight:a?600:400,cursor:"pointer",background:a?NAVY_HEADER:"transparent",color:a?"#fff":TEXT_SEC,transition:"all .15s",whiteSpace:"nowrap"}),
+  metricGrid:n=>({display:"grid",gridTemplateColumns:`repeat(${n||3},1fr)`,gap:12,marginBottom:"1rem"}),
+  metricCard:c=>({background:BG_CARD,border:`1px solid ${c}30`,borderTop:`3px solid ${c}`,borderRadius:8,padding:"1rem",boxShadow:"0 1px 4px rgba(0,0,0,.06)"}),
+  metricLabel:{fontSize:11,fontWeight:600,letterSpacing:"0.06em",color:TEXT_SEC,textTransform:"uppercase",margin:"0 0 6px"},
+  metricVal:c=>({fontSize:20,fontWeight:600,color:c,margin:0}),
+  card:{background:BG_CARD,border:`0.5px solid ${BORDER}`,borderRadius:8,overflow:"hidden",marginBottom:"1rem",boxShadow:"0 1px 4px rgba(0,0,0,.06)"},
+  cardHeader:{background:NAVY_LIGHT,padding:"10px 16px",display:"flex",alignItems:"center",justifyContent:"space-between",borderBottom:`0.5px solid ${NAVY}30`},
+  cardTitle:{fontSize:13,fontWeight:600,color:NAVY,margin:0},
+  thCell:{padding:"9px 12px",textAlign:"left",fontWeight:600,color:"#fff",fontSize:12,background:NAVY_HEADER,whiteSpace:"nowrap"},
+  tdCell:i=>({padding:"8px 12px",fontSize:13,borderBottom:`0.5px solid ${BORDER}`,background:i%2===0?"transparent":ROW_ALT,verticalAlign:"middle"}),
+  badge:(c,bg)=>({fontSize:11,fontWeight:600,background:bg,color:c,padding:"2px 8px",borderRadius:4,whiteSpace:"nowrap"}),
+  dateBadge:{display:"inline-block",fontSize:11,fontWeight:700,background:DATE_BG,color:DATE_COL,padding:"2px 8px",borderRadius:4,minWidth:40,textAlign:"center"},
+  progBg:{height:6,borderRadius:3,background:"#E8F0F8",marginBottom:"1rem"},
+  progBar:(p,c)=>({height:6,borderRadius:3,background:c,width:`${Math.min(100,p)}%`,transition:"width .4s"}),
+  select:{fontSize:13,padding:"6px 10px",border:`1px solid ${NAVY}40`,borderRadius:6,color:NAVY,background:INPUT_BG},
+  btn:{fontSize:12,padding:"6px 14px",background:NAVY_HEADER,color:"#fff",border:"none",borderRadius:6,cursor:"pointer"},
+  btnGhost:{fontSize:12,padding:"5px 12px",background:"transparent",color:NAVY,border:`1px solid ${NAVY}40`,borderRadius:6,cursor:"pointer"},
+  input:{fontSize:13,padding:"6px 9px",border:`1px solid ${INPUT_BOR}`,borderRadius:6,background:INPUT_BG,color:TEXT_PRI,width:"100%",boxSizing:"border-box"},
+  filterBar:{display:"flex",gap:6,flexWrap:"wrap",padding:"10px 16px",borderBottom:`0.5px solid ${BORDER}`,alignItems:"center"},
+  filterChip:a=>({padding:"4px 12px",fontSize:12,fontWeight:a?700:400,borderRadius:20,border:`1px solid ${a?NAVY:NAVY+"40"}`,background:a?NAVY_LIGHT:"transparent",color:a?NAVY:TEXT_SEC,cursor:"pointer"}),
+  formGroup:{marginBottom:12},
+  formLabel:{fontSize:12,fontWeight:600,color:TEXT_SEC,display:"block",marginBottom:4},
+  checkRow:{display:"flex",alignItems:"center",gap:10,padding:"10px 14px",cursor:"pointer"},
+  checkbox:c=>({width:20,height:20,borderRadius:5,border:`2px solid ${c?GREEN:"#C0D5EC"}`,background:c?GREEN:"transparent",display:"flex",alignItems:"center",justifyContent:"center",flexShrink:0,transition:"all .15s",cursor:"pointer"}),
+  exportBtn:(c,bg)=>({display:"flex",alignItems:"center",gap:6,fontSize:12,fontWeight:600,padding:"7px 14px",background:bg,color:c,border:`1px solid ${c}40`,borderRadius:6,cursor:"pointer"}),
+};
+
+function EditCell({value,onSave,align,color,inputWidth}){
+  const [ed,setEd]=useState(false);
+  const [v,setV]=useState(String(value));
+  const isNum=typeof value==="number";
+  const commit=()=>{onSave(isNum?(parseFloat(v.replace(",","."))||0):v.trim());setEd(false);};
+  const onKey=e=>{if(e.key==="Enter"){e.preventDefault();commit();}if(e.key==="Escape")setEd(false);};
+  if(!ed)return(<span onClick={()=>{setV(String(value));setEd(true);}} title="Clique para editar" style={{cursor:"text",color:color||TEXT_PRI,display:"block",textAlign:align||"left",borderBottom:`1px dashed ${NAVY}50`,paddingBottom:1}}>{isNum?fmt(value):value}</span>);
+  return <input autoFocus type="text" value={v} onChange={e=>setV(e.target.value)} onBlur={commit} onKeyDown={onKey} style={{...s.input,width:inputWidth||(isNum?90:"100%"),textAlign:align||"left"}}/>;
+}
+
+function ConfirmDelete({msg,onConfirm,onCancel}){
+  return(
+    <div style={{position:"fixed",inset:0,background:"rgba(0,0,0,.5)",zIndex:999,display:"flex",alignItems:"center",justifyContent:"center"}}>
+      <div style={{background:BG_CARD,borderRadius:10,padding:"1.5rem",maxWidth:340,width:"90%",boxShadow:"0 8px 32px rgba(0,0,0,.3)"}}>
+        <p style={{fontWeight:600,color:TEXT_PRI,margin:"0 0 8px",fontSize:15}}>Confirmar exclusão</p>
+        <p style={{color:TEXT_SEC,fontSize:13,margin:"0 0 1.25rem"}}>{msg}</p>
+        <div style={{display:"flex",gap:8,justifyContent:"flex-end"}}>
+          <button style={s.btnGhost} onClick={onCancel}>Cancelar</button>
+          <button style={{...s.btn,background:RED}} onClick={onConfirm}>Excluir</button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function exportCSV(receitas,despesas,pagamentos,mes,scope){
+  const sep=";";const q=v=>'"'+String(v).replace(/"/g,'""')+'"';const rows=[];
+  const gR=()=>receitas.reduce((s,r)=>s+r.vals[mes],0);
+  const gD=()=>despesas.reduce((s,d)=>s+d.vals[mes],0);
+  if(scope==="mes"){
+    rows.push(q("RELATÓRIO FINANCEIRO — "+MESES[mes].toUpperCase()+" 2026"));
+    rows.push("");rows.push(q("RECEITAS"));
+    rows.push([q("Descrição"),q("Valor (R$)")].join(sep));
+    receitas.forEach(r=>rows.push([q(r.desc),fmtN(r.vals[mes])].join(sep)));
+    rows.push([q("TOTAL RECEITAS"),fmtN(gR())].join(sep));
+    rows.push("");rows.push(q("DESPESAS"));
+    rows.push([q("Dia"),q("Descrição"),q("Valor (R$)"),q("Status")].join(sep));
+    sortD(despesas).forEach(d=>rows.push([d.dia,q(d.desc),fmtN(d.vals[mes]),q(pagamentos[pgKey(d.id,mes)]?"Pago":"Pendente")].join(sep)));
+    rows.push([q(""),q("TOTAL DESPESAS"),fmtN(gD()),q("")].join(sep));
+    rows.push("");rows.push([q("SALDO"),q(""),fmtN(gR()-gD()),q("")].join(sep));
+  }else{
+    rows.push(q("RELATÓRIO FINANCEIRO ANUAL 2026"));rows.push("");
+    rows.push([q("Mês"),q("Receita (R$)"),q("Despesas (R$)"),q("Saldo (R$)")].join(sep));
+    MESES.forEach((m,i)=>{const r=receitas.reduce((s,x)=>s+x.vals[i],0);const d=despesas.reduce((s,x)=>s+x.vals[i],0);rows.push([q(m),fmtN(r),fmtN(d),fmtN(r-d)].join(sep));});
+  }
+  const blob=new Blob(["\uFEFF"+rows.join("\r\n")],{type:"text/csv;charset=utf-8;"});
+  const url=URL.createObjectURL(blob);const a=document.createElement("a");
+  a.href=url;a.download="financeiro_"+(scope==="mes"?MESES[mes].toLowerCase():"anual_2026")+".csv";
+  document.body.appendChild(a);a.click();document.body.removeChild(a);
+  setTimeout(()=>URL.revokeObjectURL(url),1000);
+}
+
+function exportPDF(receitas,despesas,pagamentos,mes,scope){
+  const fb=v=>"R$ "+Number(v).toFixed(2).replace(".",",").replace(/\B(?=(\d{3})+(?!\d))/g,".");
+  const gR=()=>receitas.reduce((s,r)=>s+r.vals[mes],0);
+  const gD=()=>despesas.reduce((s,d)=>s+d.vals[mes],0);
+  let body="";
+  if(scope==="mes"){
+    const dd=sortD(despesas);
+    body+='<h2 style="color:#0C447C;margin:0 0 4px">Relatório Financeiro</h2>';
+    body+='<p style="color:#666;margin:0 0 20px;font-size:13px">'+MESES[mes]+' 2026 · Gerado em '+new Date().toLocaleDateString("pt-BR")+'</p>';
+    body+='<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-bottom:20px">';
+    body+='<div style="background:#E1F5EE;border-top:3px solid #0F6E56;border-radius:6px;padding:10px"><div style="font-size:10px;font-weight:700;color:#0F6E56;margin-bottom:4px">RECEITA</div><div style="font-size:16px;font-weight:700;color:#0F6E56">'+fb(gR())+'</div></div>';
+    body+='<div style="background:#FCEBEB;border-top:3px solid #A32D2D;border-radius:6px;padding:10px"><div style="font-size:10px;font-weight:700;color:#A32D2D;margin-bottom:4px">DESPESAS</div><div style="font-size:16px;font-weight:700;color:#A32D2D">'+fb(gD())+'</div></div>';
+    body+='<div style="background:#E6F1FB;border-top:3px solid #0C447C;border-radius:6px;padding:10px"><div style="font-size:10px;font-weight:700;color:#0C447C;margin-bottom:4px">SALDO</div><div style="font-size:16px;font-weight:700;color:'+(gR()-gD()>=0?"#0F6E56":"#A32D2D")+'">'+fb(gR()-gD())+'</div></div>';
+    body+='</div>';
+    body+='<h3 style="color:#0C447C;font-size:13px;margin:0 0 8px;border-bottom:2px solid #0C447C;padding-bottom:4px">RECEITAS</h3>';
+    body+='<table style="width:100%;border-collapse:collapse;margin-bottom:20px;font-size:12px"><thead><tr style="background:#0C447C;color:#fff"><th style="padding:7px 10px;text-align:left">Descrição</th><th style="padding:7px 10px;text-align:right">Valor</th></tr></thead><tbody>';
+    receitas.forEach((r,i)=>{body+='<tr style="background:'+(i%2?"#F5F9FF":"#fff")+'"><td style="padding:6px 10px">'+r.desc+'</td><td style="padding:6px 10px;text-align:right;color:#0F6E56;font-weight:600">'+fb(r.vals[mes])+'</td></tr>';});
+    body+='<tr style="background:#E1F5EE;font-weight:700"><td style="padding:7px 10px">TOTAL</td><td style="padding:7px 10px;text-align:right;color:#0F6E56">'+fb(gR())+'</td></tr></tbody></table>';
+    body+='<h3 style="color:#0C447C;font-size:13px;margin:0 0 8px;border-bottom:2px solid #0C447C;padding-bottom:4px">DESPESAS</h3>';
+    body+='<table style="width:100%;border-collapse:collapse;font-size:12px"><thead><tr style="background:#0C447C;color:#fff"><th style="padding:7px 10px;text-align:center;width:50px">Dia</th><th style="padding:7px 10px;text-align:left">Descrição</th><th style="padding:7px 10px;text-align:right">Valor</th><th style="padding:7px 10px;text-align:center">Status</th></tr></thead><tbody>';
+    dd.forEach((d,i)=>{
+      const pg=!!pagamentos[pgKey(d.id,mes)];
+      body+='<tr style="background:'+(pg?"#F0FBF6":i%2?"#FFF8F8":"#fff")+'"><td style="padding:6px 10px;text-align:center;font-weight:700;color:#0C447C">'+d.dia+'</td><td style="padding:6px 10px'+(pg?";text-decoration:line-through;color:#888":"")+'">'+d.desc+'</td><td style="padding:6px 10px;text-align:right;color:'+(pg?"#0F6E56":"#A32D2D")+';font-weight:600">'+fb(d.vals[mes])+'</td><td style="padding:6px 10px;text-align:center"><span style="font-size:10px;font-weight:700;padding:2px 8px;border-radius:4px;background:'+(pg?"#E1F5EE":"#FAEEDA")+';color:'+(pg?"#0F6E56":"#854F0B")+'">'+(pg?"PAGO":"PENDENTE")+'</span></td></tr>';
+    });
+    body+='<tr style="background:#FCEBEB;font-weight:700"><td colspan="2" style="padding:7px 10px">TOTAL</td><td style="padding:7px 10px;text-align:right;color:#A32D2D">'+fb(gD())+'</td><td></td></tr></tbody></table>';
+  }else{
+    body+='<h2 style="color:#0C447C;margin:0 0 4px">Relatório Financeiro Anual 2026</h2>';
+    body+='<p style="color:#666;margin:0 0 20px;font-size:13px">Gerado em '+new Date().toLocaleDateString("pt-BR")+'</p>';
+    body+='<table style="width:100%;border-collapse:collapse;font-size:12px"><thead><tr style="background:#0C447C;color:#fff"><th style="padding:8px 12px;text-align:left">Mês</th><th style="padding:8px 12px;text-align:right">Receita</th><th style="padding:8px 12px;text-align:right">Despesas</th><th style="padding:8px 12px;text-align:right">Saldo</th></tr></thead><tbody>';
+    MESES.forEach((m,i)=>{const r=receitas.reduce((s,x)=>s+x.vals[i],0);const d=despesas.reduce((s,x)=>s+x.vals[i],0);const sl=r-d;body+='<tr style="background:'+(i%2?"#F5F9FF":"#fff")+'"><td style="padding:7px 12px;font-weight:600">'+m+'</td><td style="padding:7px 12px;text-align:right;color:#0F6E56">'+fb(r)+'</td><td style="padding:7px 12px;text-align:right;color:#A32D2D">'+fb(d)+'</td><td style="padding:7px 12px;text-align:right;font-weight:700;color:'+(sl>=0?"#0F6E56":"#A32D2D")+'">'+fb(sl)+'</td></tr>';});
+    const tr=receitas.reduce((s,r)=>s+r.vals.reduce((a,b)=>a+b,0),0);const td=despesas.reduce((s,d)=>s+d.vals.reduce((a,b)=>a+b,0),0);
+    body+='<tr style="background:#E6F1FB;font-weight:700"><td style="padding:8px 12px">TOTAL ANUAL</td><td style="padding:8px 12px;text-align:right;color:#0F6E56">'+fb(tr)+'</td><td style="padding:8px 12px;text-align:right;color:#A32D2D">'+fb(td)+'</td><td style="padding:8px 12px;text-align:right;color:'+(tr-td>=0?"#0F6E56":"#A32D2D")+'">'+fb(tr-td)+'</td></tr></tbody></table>';
+  }
+  const html='<!DOCTYPE html><html><head><meta charset="UTF-8"><title>Relatório</title><style>*{box-sizing:border-box;margin:0;padding:0}body{font-family:Arial,sans-serif;font-size:13px;color:#222;padding:28px 32px;max-width:900px;margin:0 auto}@media print{body{padding:10px 16px}}</style></head><body>'+body+'</body></html>';
+  const w=window.open("","_blank","width=960,height=720,scrollbars=yes");
+  if(!w){alert("Permita pop-ups para exportar o PDF.");return;}
+  w.document.open();w.document.write(html);w.document.close();
+  w.focus();setTimeout(()=>w.print(),800);
+}
+
+function App(){
+  const [aba,setAba]=useState("dashboard");
+  const [mesSel,setMesSel]=useState(new Date().getMonth());
+  const [receitas,setReceitas]=useState(RECEITAS_INIT);
+  const [despesas,setDespesas]=useState(sortD(DESPESAS_INIT));
+  const [pagamentos,setPagamentos]=useState({});
+  const [diaFiltro,setDiaFiltro]=useState(null);
+  const [confirmDel,setConfirmDel]=useState(null);
+  const [novaForm,setNovaForm]=useState({tipo:"despesa",desc:"",dia:5,vals:Array(12).fill(0),aplicarTodos:true,valorBase:""});
+  const [exportScope,setExportScope]=useState("mes");
+  const [dbStatus,setDbStatus]=useState("loading");
+  const [dbMsg,setDbMsg]=useState("");
+
+  useEffect(()=>{
+    (async()=>{
+      try{
+        const [rRows,dRows,pRows]=await Promise.all([dbGet("receitas"),dbGet("despesas"),dbGet("pagamentos")]);
+        if(rRows.length>0){
+          setReceitas(rRows.map(r=>({id:r.id,desc:r.descricao,vals:r.vals})));
+        }else{
+          await dbUpsert("receitas",RECEITAS_INIT.map(r=>({id:r.id,descricao:r.desc,vals:r.vals})));
+          await dbUpsert("despesas",sortD(DESPESAS_INIT).map(d=>({id:d.id,dia:d.dia,descricao:d.desc,vals:d.vals})));
+        }
+        if(dRows.length>0)setDespesas(sortD(dRows.map(d=>({id:d.id,dia:d.dia,desc:d.descricao,vals:d.vals}))));
+        if(pRows.length>0){const pg={};pRows.forEach(p=>{pg[p.chave]=p.pago;});setPagamentos(pg);}
+        setDbStatus("ok");
+      }catch(e){console.error("Supabase:",e);setDbStatus("error");setDbMsg(e.message);}
+    })();
+  },[]);
+
+  const isPago=(id,mes)=>!!pagamentos[pgKey(id,mes)];
+  const togglePago=(id,mes)=>{
+    const k=pgKey(id,mes);const novo=!pagamentos[k];
+    setPagamentos({...pagamentos,[k]:novo});
+    dbUpsert("pagamentos",[{chave:k,pago:novo}]).catch(console.error);
+  };
+  const marcarTodos=(mes,val)=>{
+    const u={...pagamentos};const rows=[];
+    despesas.forEach(d=>{const k=pgKey(d.id,mes);u[k]=val;rows.push({chave:k,pago:val});});
+    setPagamentos(u);dbUpsert("pagamentos",rows).catch(console.error);
+  };
+  const updReceitaDesc=(id,v)=>{const upd=receitas.map(r=>r.id===id?{...r,desc:v}:r);setReceitas(upd);const r=upd.find(x=>x.id===id);dbUpsert("receitas",[{id:r.id,descricao:r.desc,vals:r.vals}]).catch(console.error);};
+  const updReceitaVal=(id,m,v)=>{const upd=receitas.map(r=>r.id===id?{...r,vals:r.vals.map((x,i)=>i===m?v:x)}:r);setReceitas(upd);const r=upd.find(x=>x.id===id);dbUpsert("receitas",[{id:r.id,descricao:r.desc,vals:r.vals}]).catch(console.error);};
+  const delReceita=id=>{setReceitas(receitas.filter(r=>r.id!==id));dbDelete("receitas",id).catch(console.error);};
+  const addReceita=()=>{
+    const vals=novaForm.aplicarTodos?Array(12).fill(parseFloat(novaForm.valorBase)||0):novaForm.vals;
+    const nova={id:"r"+uid(),desc:novaForm.desc,vals};
+    setReceitas([...receitas,nova]);
+    dbUpsert("receitas",[{id:nova.id,descricao:nova.desc,vals:nova.vals}]).catch(console.error);
+    resetForm();
+  };
+  const updDespesaField=(id,field,val)=>{const upd=despesas.map(d=>d.id===id?{...d,[field]:val}:d);const sorted=field==="dia"?sortD(upd):upd;setDespesas(sorted);const d=sorted.find(x=>x.id===id);dbUpsert("despesas",[{id:d.id,dia:d.dia,descricao:d.desc,vals:d.vals}]).catch(console.error);};
+  const updDespesaVal=(id,m,v)=>{const upd=despesas.map(d=>d.id===id?{...d,vals:d.vals.map((x,i)=>i===m?v:x)}:d);setDespesas(upd);const d=upd.find(x=>x.id===id);dbUpsert("despesas",[{id:d.id,dia:d.dia,descricao:d.desc,vals:d.vals}]).catch(console.error);};
+  const delDespesa=id=>{setDespesas(despesas.filter(d=>d.id!==id));dbDelete("despesas",id).catch(console.error);};
+  const addDespesa=()=>{
+    const vals=novaForm.aplicarTodos?Array(12).fill(parseFloat(novaForm.valorBase)||0):novaForm.vals;
+    const nova={id:"d"+uid(),dia:novaForm.dia,desc:novaForm.desc,vals};
+    setDespesas(sortD([...despesas,nova]));
+    dbUpsert("despesas",[{id:nova.id,dia:nova.dia,descricao:nova.desc,vals:nova.vals}]).catch(console.error);
+    resetForm();
+  };
+  const resetForm=()=>setNovaForm({tipo:"despesa",desc:"",dia:5,vals:Array(12).fill(0),aplicarTodos:true,valorBase:""});
+
+  const getR=mes=>receitas.reduce((s,r)=>s+r.vals[mes],0);
+  const getD=mes=>despesas.reduce((s,d)=>s+d.vals[mes],0);
+  const getS=mes=>getR(mes)-getD(mes);
+  const receita=getR(mesSel),totalDesp=getD(mesSel),saldo=getS(mesSel);
+  const pct=receita>0?Math.min(100,Math.round((totalDesp/receita)*100)):0;
+  const pctCor=pct>=90?RED:pct>=70?AMBER:GREEN;
+  const totalPago=despesas.filter(d=>isPago(d.id,mesSel)).reduce((s,d)=>s+d.vals[mesSel],0);
+  const totalPend=despesas.filter(d=>!isPago(d.id,mesSel)).reduce((s,d)=>s+d.vals[mesSel],0);
+  const qtdPago=despesas.filter(d=>isPago(d.id,mesSel)).length;
+  const pctPago=despesas.length>0?Math.round((qtdPago/despesas.length)*100):0;
+  const diasUnicos=[...new Set(despesas.map(d=>d.dia))].sort((a,b)=>a-b);
+  const despFiltradas=useMemo(()=>diaFiltro?despesas.filter(d=>d.dia===diaFiltro):despesas,[despesas,diaFiltro]);
+  const totalFiltrado=despFiltradas.reduce((s,d)=>s+d.vals[mesSel],0);
+
+  const ABAS=[
+    {k:"dashboard",ic:"ti-layout-dashboard",lb:"Painel"},
+    {k:"pagamentos",ic:"ti-checkbox",lb:"Pagamentos"},
+    {k:"edicao",ic:"ti-pencil",lb:"Editar"},
+    {k:"novo",ic:"ti-plus",lb:"Novo"},
+    {k:"exportar",ic:"ti-download",lb:"Exportar"},
+    {k:"comparativo",ic:"ti-chart-bar",lb:"Anual"},
+  ];
+
+  return(
+    <div style={s.wrap}>
+      {confirmDel&&<ConfirmDelete msg={`Excluir "${confirmDel.desc}" permanentemente?`}
+        onConfirm={()=>{confirmDel.tipo==="receita"?delReceita(confirmDel.id):delDespesa(confirmDel.id);setConfirmDel(null);}}
+        onCancel={()=>setConfirmDel(null)}/>}
+
+      <div style={s.header}>
+        <div style={{display:"flex",alignItems:"center",gap:12}}>
+          <div style={s.logoIcon}><i className="ti ti-chart-pie" style={{color:"#fff",fontSize:20}}></i></div>
+          <div><p style={s.title}>CalculoMêsaMês</p><p style={s.subtitle}>Gestão Financeira 2026</p></div>
+        </div>
+        <div style={{display:"flex",alignItems:"center",gap:10,flexWrap:"wrap"}}>
+          {dbStatus==="loading"&&<span style={{fontSize:11,color:AMBER,display:"flex",alignItems:"center",gap:4}}><i className="ti ti-loader-2"></i>Conectando…</span>}
+          {dbStatus==="ok"&&<span style={{fontSize:11,color:GREEN,display:"flex",alignItems:"center",gap:4}}><i className="ti ti-cloud-check"></i>Salvo</span>}
+          {dbStatus==="error"&&<span title={dbMsg} style={{fontSize:11,color:RED,display:"flex",alignItems:"center",gap:4,cursor:"help"}}><i className="ti ti-cloud-x"></i>Erro ⓘ</span>}
+          <select value={mesSel} onChange={e=>setMesSel(+e.target.value)} style={s.select}>
+            {MESES.map((m,i)=><option key={i} value={i}>{m}</option>)}
+          </select>
+        </div>
+      </div>
+
+      <div style={s.tabs}>
+        {ABAS.map(({k,ic,lb})=>(
+          <button key={k} style={s.tab(aba===k)} onClick={()=>setAba(k)}>
+            <i className={`ti ${ic}`} style={{marginRight:3,fontSize:11,verticalAlign:-1}}></i>{lb}
+          </button>
+        ))}
+      </div>
+
+      {aba==="dashboard"&&(
+        <div>
+          <div style={s.metricGrid(3)}>
+            <div style={s.metricCard(GREEN)}><p style={s.metricLabel}>Receita</p><p style={s.metricVal(GREEN)}>{fmt(receita)}</p></div>
+            <div style={s.metricCard(RED)}><p style={s.metricLabel}>Despesas</p><p style={s.metricVal(RED)}>{fmt(totalDesp)}</p></div>
+            <div style={s.metricCard(saldo>=0?GREEN:RED)}><p style={s.metricLabel}>Saldo</p><p style={s.metricVal(saldo>=0?GREEN:RED)}>{fmt(saldo)}</p></div>
+          </div>
+          <div style={s.card}>
+            <div style={s.cardHeader}>
+              <p style={s.cardTitle}><i className="ti ti-checkbox" style={{marginRight:6,fontSize:14,verticalAlign:-1}}></i>Pagamentos — {MESES[mesSel]}</p>
+              <button style={s.btnGhost} onClick={()=>setAba("pagamentos")}><i className="ti ti-arrow-right" style={{marginRight:4,fontSize:12}}></i>Ver</button>
+            </div>
+            <div style={{display:"grid",gridTemplateColumns:"1fr 1fr 1fr"}}>
+              {[{lb:"Pago",val:totalPago,cor:GREEN,bg:GREEN_LIGHT},{lb:"Pendente",val:totalPend,cor:AMBER,bg:AMBER_LIGHT},{lb:`${qtdPago}/${despesas.length} itens`,val:`${pctPago}%`,cor:NAVY,bg:NAVY_LIGHT,txt:true}]
+                .map(({lb,val,cor,bg,txt},i)=>(
+                  <div key={i} style={{background:bg,padding:"12px 16px",borderRight:i<2?`1px solid ${BORDER}`:"none"}}>
+                    <div style={{fontSize:11,fontWeight:600,color:cor,textTransform:"uppercase",letterSpacing:"0.05em",marginBottom:4}}>{lb}</div>
+                    <div style={{fontSize:18,fontWeight:600,color:cor}}>{txt?val:fmt(val)}</div>
+                  </div>
+                ))}
+            </div>
+            <div style={{padding:"8px 16px 12px",background:"#F5F9FF"}}>
+              <div style={{display:"flex",justifyContent:"space-between",fontSize:11,color:TEXT_SEC,marginBottom:4}}>
+                <span>Progresso</span><span style={{color:GREEN,fontWeight:600}}>{pctPago}%</span>
+              </div>
+              <div style={s.progBg}><div style={s.progBar(pctPago,GREEN)}></div></div>
+            </div>
+          </div>
+          <div style={{marginBottom:"1rem"}}>
+            <div style={{display:"flex",justifyContent:"space-between",fontSize:12,fontWeight:600,marginBottom:6,color:TEXT_SEC}}>
+              <span>Orçamento comprometido</span><span style={{color:pctCor}}>{pct}%</span>
+            </div>
+            <div style={s.progBg}><div style={s.progBar(pct,pctCor)}></div></div>
+          </div>
+          <div style={{display:"flex",gap:8,marginBottom:"1rem",flexWrap:"wrap"}}>
+            <button style={s.exportBtn("#fff","#1D6F42")} onClick={()=>exportCSV(receitas,despesas,pagamentos,mesSel,"mes")}><i className="ti ti-table-export" style={{fontSize:14}}></i>Excel</button>
+            <button style={s.exportBtn("#fff","#C0392B")} onClick={()=>exportPDF(receitas,despesas,pagamentos,mesSel,"mes")}><i className="ti ti-file-type-pdf" style={{fontSize:14}}></i>PDF</button>
+          </div>
+          <div style={s.card}>
+            <div style={s.cardHeader}><p style={s.cardTitle}><i className="ti ti-trending-up" style={{marginRight:6,fontSize:14,verticalAlign:-1}}></i>Receitas — {MESES[mesSel]}</p></div>
+            <table style={{width:"100%",borderCollapse:"collapse",fontSize:13}}><tbody>
+              {receitas.map((r,i)=><tr key={r.id}><td style={{...s.tdCell(i),color:TEXT_SEC}}>{r.desc}</td><td style={{...s.tdCell(i),textAlign:"right",color:GREEN,fontWeight:600}}>{fmt(r.vals[mesSel])}</td></tr>)}
+            </tbody><tfoot><tr style={{background:GREEN_LIGHT}}><td style={{padding:"10px 14px",fontWeight:600,color:GREEN}}>Total</td><td style={{padding:"10px 14px",textAlign:"right",fontWeight:700,color:GREEN}}>{fmt(receita)}</td></tr></tfoot></table>
+          </div>
+          <div style={s.card}>
+            <div style={s.cardHeader}><p style={s.cardTitle}><i className="ti ti-trending-down" style={{marginRight:6,fontSize:14,verticalAlign:-1}}></i>Despesas — {MESES[mesSel]}</p><span style={s.badge(RED,RED_LIGHT)}>{despFiltradas.length} itens</span></div>
+            <div style={s.filterBar}>
+              <span style={{fontSize:11,color:TEXT_SEC,fontWeight:600,marginRight:4}}>Filtrar:</span>
+              <button style={s.filterChip(!diaFiltro)} onClick={()=>setDiaFiltro(null)}>Todos</button>
+              {diasUnicos.map(dia=><button key={dia} style={s.filterChip(diaFiltro===dia)} onClick={()=>setDiaFiltro(diaFiltro===dia?null:dia)}>Dia {dia}</button>)}
+            </div>
+            <div style={{overflowX:"auto"}}>
+              <table style={{width:"100%",borderCollapse:"collapse",fontSize:13}}>
+                <thead><tr><th style={{...s.thCell,width:80}}>Vencimento</th><th style={s.thCell}>Descrição</th><th style={{...s.thCell,textAlign:"right"}}>Valor</th></tr></thead>
+                <tbody>{despFiltradas.map((d,i)=>{
+                  const pago=isPago(d.id,mesSel),zero=d.vals[mesSel]===0;
+                  return(<tr key={d.id} style={{opacity:zero?0.4:1}}>
+                    <td style={{...s.tdCell(i),textAlign:"center"}}><span style={s.dateBadge}>Dia {d.dia}</span></td>
+                    <td style={{...s.tdCell(i),color:pago?TEXT_SEC:TEXT_PRI,textDecoration:pago?"line-through":"none"}}>{d.desc}</td>
+                    <td style={{...s.tdCell(i),textAlign:"right",color:zero?TEXT_SEC:pago?GREEN:RED,fontWeight:600}}>{fmt(d.vals[mesSel])}</td>
+                  </tr>);
+                })}</tbody>
+                <tfoot><tr style={{background:RED_LIGHT}}><td colSpan={2} style={{padding:"10px 14px",fontWeight:600,color:RED}}>{diaFiltro?`Total — Dia ${diaFiltro}`:"Total geral"}</td><td style={{padding:"10px 14px",textAlign:"right",fontWeight:700,color:RED}}>{fmt(totalFiltrado)}</td></tr></tfoot>
+              </table>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {aba==="pagamentos"&&(
+        <div>
+          <div style={s.metricGrid(2)}>
+            <div style={{...s.metricCard(GREEN),display:"flex",flexDirection:"column",gap:4}}><p style={s.metricLabel}><i className="ti ti-check" style={{marginRight:4}}></i>Pago</p><p style={s.metricVal(GREEN)}>{fmt(totalPago)}</p><p style={{fontSize:11,color:TEXT_SEC,margin:0}}>{qtdPago} de {despesas.length} itens</p></div>
+            <div style={{...s.metricCard(AMBER),display:"flex",flexDirection:"column",gap:4}}><p style={s.metricLabel}><i className="ti ti-clock" style={{marginRight:4}}></i>Pendente</p><p style={s.metricVal(AMBER)}>{fmt(totalPend)}</p><p style={{fontSize:11,color:TEXT_SEC,margin:0}}>{despesas.length-qtdPago} itens restantes</p></div>
+          </div>
+          <div style={{...s.card,padding:"14px 16px",marginBottom:"1rem"}}>
+            <div style={{display:"flex",justifyContent:"space-between",fontSize:12,fontWeight:600,marginBottom:8,color:TEXT_SEC}}>
+              <span>Progresso — {MESES[mesSel]}</span><span style={{color:pctPago===100?GREEN:AMBER,fontWeight:700}}>{pctPago}%</span>
+            </div>
+            <div style={{...s.progBg,height:10,borderRadius:5,marginBottom:0}}>
+              <div style={{height:10,borderRadius:5,background:pctPago===100?GREEN:AMBER,width:`${pctPago}%`,transition:"width .4s"}}></div>
+            </div>
+          </div>
+          <div style={{display:"flex",gap:8,marginBottom:"1rem",flexWrap:"wrap"}}>
+            <button style={{...s.btn,background:GREEN,display:"flex",alignItems:"center",gap:6}} onClick={()=>marcarTodos(mesSel,true)}><i className="ti ti-checks"></i>Marcar todos</button>
+            <button style={{...s.btnGhost,display:"flex",alignItems:"center",gap:6}} onClick={()=>marcarTodos(mesSel,false)}><i className="ti ti-square"></i>Desmarcar todos</button>
+          </div>
+          {diasUnicos.map(dia=>{
+            const itens=despesas.filter(d=>d.dia===dia);
+            const totalDia=itens.reduce((s,d)=>s+d.vals[mesSel],0);
+            const pagoDia=itens.filter(d=>isPago(d.id,mesSel)).reduce((s,d)=>s+d.vals[mesSel],0);
+            return(
+              <div key={dia} style={s.card}>
+                <div style={{...s.cardHeader,justifyContent:"space-between"}}>
+                  <p style={s.cardTitle}><span style={s.dateBadge}>Dia {dia}</span><span style={{marginLeft:10,fontWeight:400,color:TEXT_SEC,fontSize:12}}>{fmt(pagoDia)} de {fmt(totalDia)}</span></p>
+                  {pagoDia===totalDia?<span style={s.badge(GREEN,GREEN_LIGHT)}><i className="ti ti-check" style={{marginRight:3}}></i>Quitado</span>:<span style={s.badge(AMBER,AMBER_LIGHT)}>{fmt(totalDia-pagoDia)} pendente</span>}
+                </div>
+                {itens.map(d=>{
+                  const pago=isPago(d.id,mesSel);
+                  return(<div key={d.id} onClick={()=>togglePago(d.id,mesSel)} style={{...s.checkRow,background:pago?PAID_BG:"transparent",borderBottom:`0.5px solid ${BORDER}`,borderLeft:pago?`3px solid ${GREEN}`:"3px solid transparent"}}>
+                    <div style={s.checkbox(pago)}>{pago&&<i className="ti ti-check" style={{color:"#fff",fontSize:12}}></i>}</div>
+                    <div style={{flex:1,fontSize:13,fontWeight:pago?400:600,color:pago?TEXT_SEC:TEXT_PRI,textDecoration:pago?"line-through":"none"}}>{d.desc}</div>
+                    <div style={{fontWeight:600,fontSize:13,color:pago?GREEN:RED}}>{fmt(d.vals[mesSel])}</div>
+                  </div>);
+                })}
+              </div>
+            );
+          })}
+        </div>
+      )}
+
+      {aba==="edicao"&&(
+        <div>
+          <div style={{background:NAVY_LIGHT,borderRadius:8,padding:"10px 14px",marginBottom:"1rem",fontSize:12,color:NAVY}}>
+            <i className="ti ti-pencil" style={{marginRight:6}}></i>
+            Clique em qualquer <strong>valor ou nome</strong> para editar inline. Enter confirma, Esc cancela.
+          </div>
+          <div style={s.card}>
+            <div style={s.cardHeader}><p style={s.cardTitle}><i className="ti ti-trending-up" style={{marginRight:6,fontSize:14,verticalAlign:-1}}></i>Receitas</p></div>
+            <div style={{overflowX:"auto"}}>
+              <table style={{width:"100%",borderCollapse:"collapse",fontSize:12,minWidth:900}}>
+                <thead><tr>
+                  <th style={{...s.thCell,minWidth:160}}>Descrição</th>
+                  {MESES.map((m,i)=><th key={i} style={{...s.thCell,textAlign:"right",padding:"9px 8px",minWidth:85,background:i===mesSel?GREEN:NAVY_HEADER}}>{m.slice(0,3)}</th>)}
+                  <th style={{...s.thCell,width:50}}>—</th>
+                </tr></thead>
+                <tbody>{receitas.map((r,i)=>(
+                  <tr key={r.id}>
+                    <td style={{...s.tdCell(i),minWidth:160}}><EditCell value={r.desc} onSave={v=>updReceitaDesc(r.id,v)} color={TEXT_PRI}/></td>
+                    {r.vals.map((v,m)=>(
+                      <td key={m} style={{...s.tdCell(i),minWidth:85,background:m===mesSel?"#F0FBF6":i%2===0?"transparent":ROW_ALT}}>
+                        <EditCell value={v} onSave={nv=>updReceitaVal(r.id,m,nv)} align="right" color={GREEN} inputWidth={80}/>
+                      </td>
+                    ))}
+                    <td style={{...s.tdCell(i),textAlign:"center"}}>
+                      <button style={{background:RED_LIGHT,border:`1px solid ${RED}50`,color:RED,borderRadius:5,padding:"4px 8px",cursor:"pointer",fontSize:13}} onClick={()=>setConfirmDel({tipo:"receita",id:r.id,desc:r.desc})}>
+                        <i className="ti ti-trash"></i>
+                      </button>
+                    </td>
+                  </tr>
+                ))}</tbody>
+              </table>
+            </div>
+          </div>
+          <div style={s.card}>
+            <div style={s.cardHeader}><p style={s.cardTitle}><i className="ti ti-trending-down" style={{marginRight:6,fontSize:14,verticalAlign:-1}}></i>Despesas</p></div>
+            <div style={{overflowX:"auto"}}>
+              <table style={{width:"100%",borderCollapse:"collapse",fontSize:12,minWidth:1050}}>
+                <thead><tr>
+                  <th style={{...s.thCell,width:62}}>Dia</th>
+                  <th style={{...s.thCell,minWidth:160}}>Descrição</th>
+                  {MESES.map((m,i)=><th key={i} style={{...s.thCell,textAlign:"right",padding:"9px 8px",minWidth:85,background:i===mesSel?RED:NAVY_HEADER}}>{m.slice(0,3)}</th>)}
+                  <th style={{...s.thCell,width:50}}>—</th>
+                </tr></thead>
+                <tbody>{despesas.map((d,i)=>(
+                  <tr key={d.id} style={{background:i%2===0?"transparent":ROW_ALT}}>
+                    <td style={{...s.tdCell(i),textAlign:"center"}}>
+                      <EditCell value={d.dia} onSave={v=>updDespesaField(d.id,"dia",Math.max(1,Math.min(31,parseInt(v)||1)))} align="center" color={DATE_COL} inputWidth={46}/>
+                    </td>
+                    <td style={{...s.tdCell(i),minWidth:160}}>
+                      <EditCell value={d.desc} onSave={v=>updDespesaField(d.id,"desc",v)} color={TEXT_PRI}/>
+                    </td>
+                    {d.vals.map((v,m)=>(
+                      <td key={m} style={{...s.tdCell(i),minWidth:85,background:m===mesSel?"#FEF2F2":i%2===0?"transparent":ROW_ALT}}>
+                        <EditCell value={v} onSave={nv=>updDespesaVal(d.id,m,nv)} align="right" color={RED} inputWidth={80}/>
+                      </td>
+                    ))}
+                    <td style={{padding:"8px 10px",textAlign:"center",borderBottom:`0.5px solid ${BORDER}`,background:i%2===0?"transparent":ROW_ALT}}>
+                      <button style={{background:RED_LIGHT,border:`1px solid ${RED}50`,color:RED,borderRadius:5,padding:"4px 8px",cursor:"pointer",fontSize:13}} onClick={()=>setConfirmDel({tipo:"despesa",id:d.id,desc:d.desc})}>
+                        <i className="ti ti-trash"></i>
+                      </button>
+                    </td>
+                  </tr>
+                ))}</tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {aba==="novo"&&(
+        <div style={s.card}>
+          <div style={s.cardHeader}><p style={s.cardTitle}><i className="ti ti-plus" style={{marginRight:6,fontSize:14,verticalAlign:-1}}></i>Adicionar novo item</p></div>
+          <div style={{padding:"1.25rem"}}>
+            <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:12,marginBottom:12}}>
+              <div style={s.formGroup}>
+                <label style={s.formLabel}>Tipo</label>
+                <select value={novaForm.tipo} onChange={e=>setNovaForm({...novaForm,tipo:e.target.value})} style={{...s.select,width:"100%"}}>
+                  <option value="despesa">Despesa</option><option value="receita">Receita</option>
+                </select>
+              </div>
+              {novaForm.tipo==="despesa"&&(
+                <div style={s.formGroup}>
+                  <label style={s.formLabel}>Dia de vencimento</label>
+                  <input type="number" min={1} max={31} value={novaForm.dia} onChange={e=>setNovaForm({...novaForm,dia:+e.target.value})} style={{...s.select,width:"100%",color:TEXT_PRI}}/>
+                </div>
+              )}
+            </div>
+            <div style={s.formGroup}>
+              <label style={s.formLabel}>Descrição</label>
+              <input value={novaForm.desc} onChange={e=>setNovaForm({...novaForm,desc:e.target.value})} placeholder="Nome do item..." style={s.input}/>
+            </div>
+            <div style={{display:"flex",alignItems:"center",gap:10,marginBottom:12}}>
+              <input type="checkbox" id="apTodos" checked={novaForm.aplicarTodos} onChange={e=>setNovaForm({...novaForm,aplicarTodos:e.target.checked})}/>
+              <label htmlFor="apTodos" style={{fontSize:13,color:TEXT_SEC,cursor:"pointer"}}>Mesmo valor para todos os meses</label>
+            </div>
+            {novaForm.aplicarTodos?(
+              <div style={s.formGroup}>
+                <label style={s.formLabel}>Valor mensal (R$)</label>
+                <input type="number" value={novaForm.valorBase} onChange={e=>setNovaForm({...novaForm,valorBase:e.target.value})} placeholder="0,00" style={s.input}/>
+              </div>
+            ):(
+              <div style={{display:"grid",gridTemplateColumns:"repeat(4,1fr)",gap:8,marginBottom:12}}>
+                {MESES.map((m,i)=>(
+                  <div key={i}><label style={{...s.formLabel,fontSize:11}}>{m.slice(0,3)}</label>
+                  <input type="number" value={novaForm.vals[i]} onChange={e=>setNovaForm({...novaForm,vals:novaForm.vals.map((v,j)=>j===i?parseFloat(e.target.value)||0:v)})} style={s.input}/></div>
+                ))}
+              </div>
+            )}
+            <button onClick={novaForm.tipo==="receita"?addReceita:addDespesa} disabled={!novaForm.desc}
+              style={{...s.btn,width:"100%",padding:"10px",fontSize:14,marginTop:4,opacity:novaForm.desc?1:0.5}}>
+              <i className="ti ti-plus" style={{marginRight:6}}></i>Adicionar {novaForm.tipo==="receita"?"receita":"despesa"}
+            </button>
+          </div>
+        </div>
+      )}
+
+      {aba==="exportar"&&(
+        <div style={s.card}>
+          <div style={s.cardHeader}><p style={s.cardTitle}><i className="ti ti-download" style={{marginRight:6,fontSize:14,verticalAlign:-1}}></i>Exportar relatório</p></div>
+          <div style={{padding:"1rem 1.25rem"}}>
+            <div style={{marginBottom:14}}>
+              <p style={s.formLabel}>Escopo</p>
+              <div style={{display:"flex",gap:8}}>
+                {[{k:"mes",lb:`Mês atual (${MESES[mesSel]})`},{k:"anual",lb:"Ano completo (2026)"}].map(({k,lb})=>(
+                  <button key={k} onClick={()=>setExportScope(k)} style={{...s.filterChip(exportScope===k),borderRadius:6,padding:"7px 14px",fontSize:13}}>{lb}</button>
+                ))}
+              </div>
+            </div>
+            <div style={{display:"flex",gap:10,flexWrap:"wrap"}}>
+              <button style={s.exportBtn("#fff","#1D6F42")} onClick={()=>exportCSV(receitas,despesas,pagamentos,mesSel,exportScope)}><i className="ti ti-table-export" style={{fontSize:16}}></i>Exportar Excel (.csv)</button>
+              <button style={s.exportBtn("#fff","#C0392B")} onClick={()=>exportPDF(receitas,despesas,pagamentos,mesSel,exportScope)}><i className="ti ti-file-type-pdf" style={{fontSize:16}}></i>Exportar PDF</button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {aba==="comparativo"&&(
+        <div style={s.card}>
+          <div style={s.cardHeader}><p style={s.cardTitle}><i className="ti ti-chart-bar" style={{marginRight:6,fontSize:14,verticalAlign:-1}}></i>Demonstrativo anual 2026</p></div>
+          <table style={{width:"100%",borderCollapse:"collapse",fontSize:13,tableLayout:"fixed"}}>
+            <thead><tr>
+              <th style={{...s.thCell,width:100}}>Mês</th>
+              <th style={{...s.thCell,textAlign:"right",color:"#B5D4F4"}}>Receita</th>
+              <th style={{...s.thCell,textAlign:"right",color:"#F7C1C1"}}>Despesas</th>
+              <th style={{...s.thCell,textAlign:"right"}}>Saldo</th>
+            </tr></thead>
+            <tbody>{MESES.map((m,i)=>{
+              const r=getR(i),d=getD(i),sl=r-d;
+              return(<tr key={i} onClick={()=>{setMesSel(i);setAba("dashboard");}} style={{borderBottom:`0.5px solid ${BORDER}`,cursor:"pointer",background:i===mesSel?NAVY_LIGHT:i%2===0?"transparent":ROW_ALT}}>
+                <td style={{padding:"10px 16px",fontWeight:i===mesSel?600:400,color:i===mesSel?NAVY:TEXT_PRI}}>
+                  {i===mesSel&&<span style={{display:"inline-block",width:6,height:6,background:NAVY,borderRadius:"50%",marginRight:6,verticalAlign:2}}></span>}{m.slice(0,3)}
+                </td>
+                <td style={{textAlign:"right",padding:"10px 16px",color:GREEN}}>{fmt(r)}</td>
+                <td style={{textAlign:"right",padding:"10px 16px",color:RED}}>{fmt(d)}</td>
+                <td style={{textAlign:"right",padding:"10px 16px",fontWeight:600,color:sl>=0?GREEN:RED}}>{fmt(sl)}</td>
+              </tr>);
+            })}</tbody>
+            <tfoot><tr style={{background:NAVY_LIGHT}}>
+              <td style={{padding:"10px 16px",fontWeight:600,color:NAVY,fontSize:12}}>TOTAL</td>
+              <td style={{textAlign:"right",padding:"10px 16px",fontWeight:600,color:GREEN}}>{fmt(MESES.reduce((_,__,i)=>_+getR(i),0))}</td>
+              <td style={{textAlign:"right",padding:"10px 16px",fontWeight:600,color:RED}}>{fmt(MESES.reduce((_,__,i)=>_+getD(i),0))}</td>
+              <td style={{textAlign:"right",padding:"10px 16px",fontWeight:600,color:NAVY}}>{fmt(MESES.reduce((_,__,i)=>_+getS(i),0))}</td>
+            </tr></tfoot>
+          </table>
+          <div style={{padding:"10px 16px",fontSize:12,color:TEXT_SEC,borderTop:`0.5px solid ${BORDER}`}}>
+            <i className="ti ti-hand-click" style={{marginRight:4,fontSize:13,verticalAlign:-1}}></i>Clique em um mês para ver o painel detalhado.
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+ReactDOM.createRoot(document.getElementById("root")).render(<App/>);
+</script>
+</body>
+</html>
